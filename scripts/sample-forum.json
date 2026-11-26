@@ -1,0 +1,17 @@
+[
+  { "speaker": "Moderator", "text": "Welcome everyone to the AI forum. Today's session is the design of the claims assistant for Contoso Takaful and Insurance adjusters." },
+  { "speaker": null, "text": "Uh hmm.", "confidence": 0.31, "note": "crowd noise fragment" },
+  { "speaker": "Layla (CIO)", "text": "The business problem is simple: adjusters spend forty minutes per claim searching policy wordings and past decisions. We want an assistant that answers coverage questions with citations, drafts the claim summary and suggests next steps. It sits under the customer excellence pillar and the portfolio board made it priority one." },
+  { "speaker": null, "text": "and then the coffee is over there", "confidence": 0.62, "note": "background conversation with no active Teams speaker" },
+  { "speaker": "Layla (CIO)", "text": "Success means cutting handling time by thirty percent and senior adjusters rating at least ninety percent of answers correct. Around four hundred adjusters will use it." },
+  { "speaker": "Rami (Head of Claims Operations)", "text": "For the pilot I would rather not wait for capacity. Let's just use pay-as-you-go GPT in West Europe for the first three months." },
+  { "speaker": "Moderator", "text": "Orion, go ahead." },
+  { "speaker": "Karim (CISO)", "text": "No, that is not an option. Everything stays in the UAE on our PTU pool behind Citadel; the pilot gets a chat-mini allocation in its Access Contract." },
+  { "speaker": "Moderator", "text": "Thanks Orion. Nova, your turn." },
+  { "speaker": "Sara (Dev Lead)", "text": "Grounding comes from Guidewire claim notes through OneLake and the policy wordings library in SharePoint. The claims quality team owns the evaluation dataset, and we target first token in three seconds with at most four thousand input tokens per request." },
+  { "speaker": "Moderator", "text": "Atlas, any questions for us?" },
+  { "speaker": "Fatima (Head of Architecture)", "text": "It is an internal Tier 2 application. The data owner for the claims notes is the Head of Claims Data in the Group Data Office, and the business case targets five cents per claim." },
+  { "speaker": "Orion (AI IT Security)", "text": "This is the agent's own voice echoing back and should be ignored.", "agent": true },
+  { "speaker": "Moderator", "text": "Orion, what's still open on your side?" },
+  { "speaker": "Layla (CIO)", "text": "Atlas, please finalize the architecture document." }
+]

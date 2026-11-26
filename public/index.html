@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI App Architecture · forum agents</title>
+  <style>
+    :root {
+      --bg: #f3f5f9; --card: #fff; --ink: #1b2130; --muted: #667085; --line: #e4e7ec; --accent: #0f6cbd; --navy: #0b2545;
+      --answered: #16a34a; --standard: #7c3aed; --partial: #eab308; --proposed: #3b82f6; --asked: #f97316; --open: #d0d5dd;
+      --atlas: #0f6cbd; --nova: #0e9384; --orion: #c4320a;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+    a { color: var(--accent); }
+    button, input, select, textarea { font: inherit; }
+    button { border: 0; border-radius: 8px; padding: 7px 14px; background: var(--accent); color: #fff; cursor: pointer; font-weight: 600; }
+    button.ghost { background: #eef2f6; color: var(--ink); font-weight: 500; }
+    button.danger { background: #fee4e2; color: #b42318; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    input, select, textarea { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: #fff; min-width: 0; }
+    .meta { color: var(--muted); font-size: 12px; }
+
+    /* header */
+    header { background: var(--navy); color: #fff; padding: 12px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    header .brand { display: flex; flex-direction: column; }
+    header h1 { margin: 0; font-size: 17px; font-weight: 600; }
+    header .company { font-size: 12px; opacity: .8; }
+    header form { display: flex; gap: 8px; flex: 1; min-width: 320px; align-items: center; }
+    header form input { flex: 1; background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.2); color: #fff; }
+    header form input::placeholder { color: rgba(255,255,255,.6); }
+    header form #meetingTitle { flex: 0 1 220px; }
+    .session { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.12); white-space: nowrap; }
+    .session.joined { background: #12b76a; } .session.joining, .session.leaving { background: #f79009; } .session.error { background: #d92d20; white-space: normal; }
+
+    /* summary strip */
+    .summary { display: flex; gap: 12px; padding: 12px 20px 0; flex-wrap: wrap; }
+    .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; flex: 1; min-width: 150px; }
+    .stat b { display: block; font-size: 22px; line-height: 1.2; }
+    .stat .meta { margin-top: 2px; }
+    .hint { flex: 2; min-width: 280px; font-size: 12px; color: var(--muted); display: flex; align-items: center; }
+    .hint code { background: #eef2f6; padding: 1px 6px; border-radius: 4px; color: var(--ink); }
+
+    main { display: grid; grid-template-columns: minmax(340px, 1.05fr) minmax(360px, 1.2fr) minmax(320px, .95fr); gap: 12px; padding: 12px 20px 20px; height: calc(100vh - 150px); min-height: 560px; }
+    section.panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; min-height: 0; }
+    .panel > h2 { margin: 0; padding: 12px 14px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .scroll { overflow: auto; padding: 12px 14px; flex: 1; min-height: 0; }
+
+    /* agents */
+    .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--muted); padding: 8px 14px 0; }
+    .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+    .agent { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; border-left: 4px solid var(--c); }
+    .agent .head { display: flex; align-items: center; gap: 10px; }
+    .avatar { width: 38px; height: 38px; border-radius: 50%; background: var(--c); color: #fff; display: grid; place-items: center; font-weight: 700; flex: none; position: relative; }
+    .agent.speaking .avatar { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 30%, transparent); animation: pulse 1.2s infinite; }
+    @keyframes pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--c) 15%, transparent); } }
+    .agent .who { flex: 1; min-width: 0; }
+    .agent .who b { font-size: 15px; }
+    .pill { font-size: 11px; padding: 2px 9px; border-radius: 999px; background: #eef2f6; color: var(--muted); white-space: nowrap; }
+    .pill.Connected { background: #dcfae6; color: #067647; } .pill.speaking { background: #d1e9ff; color: #175cd3; }
+    .pill.queued, .pill.writing, .pill.InLobby, .pill.Connecting { background: #fef0c7; color: #93370d; } .pill.error, .pill.Disconnected { background: #fee4e2; color: #b42318; }
+    .bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--open); margin: 10px 0 4px; }
+    .bar span { height: 100%; transition: width .4s; }
+    .counts { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+    .counts b { color: var(--ink); }
+    .hand { margin-top: 10px; padding: 9px 10px; border-radius: 8px; background: #fffaeb; border: 1px solid #fedf89; font-size: 12px; display: none; }
+    .hand.up { display: block; }
+    .hand .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+    .chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+    .chip.partial { border-color: #fde68a; background: #fffbeb; } .chip.asked { border-color: #fed7aa; background: #fff7ed; } .chip.proposed { border-color: #bfdbfe; background: #eff6ff; }
+    details.questions { margin-top: 8px; }
+    details.questions summary { cursor: pointer; font-size: 12px; color: var(--accent); }
+    .qfilter { display: flex; gap: 6px; margin: 8px 0 4px; }
+    .qfilter button { padding: 3px 9px; font-size: 11px; }
+    .qfilter button.on { background: var(--navy); color: #fff; }
+    .q { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; padding: 7px 4px; border-top: 1px solid var(--line); font-size: 12px; cursor: pointer; border-radius: 6px; }
+    .q:hover { background: #f8fafc; }
+    .q .area { font-weight: 600; }
+    .q .ans { color: var(--muted); }
+    .st { font-size: 10px; padding: 2px 7px; border-radius: 999px; white-space: nowrap; color: #fff; align-self: start; }
+    .st.answered { background: var(--answered); } .st.company { background: var(--standard); } .st.partially { background: var(--partial); color: #422006; }
+    .st.proposed { background: var(--proposed); } .st.asked { background: var(--asked); } .st.not { background: #98a2b3; }
+
+    /* transcript */
+    #partial { color: var(--muted); font-style: italic; min-height: 18px; font-size: 12px; padding: 0 14px 6px; }
+    .msg { display: flex; gap: 8px; margin-bottom: 10px; }
+    .msg .bubble { background: #f2f4f7; border-radius: 4px 12px 12px 12px; padding: 7px 11px; max-width: 88%; }
+    .msg.mine { flex-direction: row-reverse; }
+    .msg.mine .bubble { background: color-mix(in srgb, var(--c) 10%, #fff); border: 1px solid color-mix(in srgb, var(--c) 25%, #fff); border-radius: 12px 4px 12px 12px; }
+    .msg .mini { width: 26px; height: 26px; border-radius: 50%; background: #98a2b3; color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; }
+    .msg.mine .mini { background: var(--c); }
+    .msg .top { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+    .msg .top b { color: var(--ink); }
+    .msg.system .bubble { background: #fff; border: 1px dashed var(--line); font-size: 12px; }
+    .empty { color: var(--muted); text-align: center; padding: 40px 10px; font-size: 13px; }
+
+    /* right panel */
+    .tabs { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+    .tab { background: none; color: var(--muted); border-radius: 8px 8px 0 0; padding: 8px 10px; font-weight: 600; font-size: 12px; white-space: nowrap; }
+    .tab.on { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+    .tab .count { background: #fee4e2; color: #b42318; border-radius: 999px; padding: 0 6px; margin-left: 4px; font-size: 10px; }
+    .pane { display: none; } .pane.on { display: block; }
+    .steps { list-style: none; padding: 0; margin: 12px 0; }
+    .steps li { display: flex; gap: 10px; align-items: center; padding: 5px 0; font-size: 13px; color: var(--muted); }
+    .steps li i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--open); flex: none; display: grid; place-items: center; font-style: normal; font-size: 10px; }
+    .steps li.done { color: var(--ink); } .steps li.done i { background: var(--answered); border-color: var(--answered); color: #fff; }
+    .steps li.active { color: var(--accent); font-weight: 600; } .steps li.active i { border-color: var(--accent); border-top-color: transparent; animation: spin 1s linear infinite; }
+    .steps li.failed { color: #b42318; } .steps li.failed i { background: #d92d20; border-color: #d92d20; color: #fff; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .doc { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-top: 8px; }
+    .doc .links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .doc .links a { padding: 5px 10px; border-radius: 8px; background: #eff8ff; text-decoration: none; font-size: 12px; font-weight: 600; }
+    .artifact { display: block; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; text-decoration: none; color: var(--ink); }
+    .artifact:hover { border-color: var(--accent); }
+    .artifact b { color: var(--standard); margin-right: 6px; }
+    .noisebar { height: 10px; border-radius: 5px; background: #e4e7ec; overflow: hidden; margin: 8px 0; }
+    .noisebar span { display: block; height: 100%; background: #98a2b3; }
+    .dropped { font-size: 12px; color: var(--muted); padding: 4px 0; border-top: 1px solid var(--line); }
+    form.ask { display: grid; gap: 8px; }
+    #log { font: 11px/1.45 Consolas, monospace; color: var(--muted); white-space: pre-wrap; }
+
+    dialog { border: 0; border-radius: 12px; padding: 0; width: min(560px, 92vw); box-shadow: 0 20px 50px rgba(16,24,40,.25); }
+    dialog form { padding: 18px; display: grid; gap: 10px; }
+    dialog h3 { margin: 0; font-size: 16px; }
+    dialog .actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+    @media (max-width: 1200px) {
+      main { grid-template-columns: 1fr 1fr; height: auto; }
+      main > section:nth-child(3) { grid-column: 1 / -1; min-height: 420px; }
+      section.panel { max-height: 80vh; }
+    }
+    @media (max-width: 760px) { main { grid-template-columns: 1fr; } header form { min-width: 100%; flex-wrap: wrap; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><h1>AI App Architecture · forum agents</h1><span class="company" id="companyName">Loading…</span></div>
+    <form id="meetingbar" autocomplete="off">
+      <input id="meetingLink" type="url" placeholder="Paste the Teams meeting join link" aria-label="Teams meeting URL" required>
+      <input id="meetingTitle" placeholder="Application / meeting title" aria-label="Meeting title">
+      <button id="join">Join call</button>
+      <button type="button" class="ghost" id="leave" disabled>Leave</button>
+    </form>
+    <span class="session" id="sessionStatus">Not in a meeting</span>
+  </header>
+
+  <div class="summary">
+    <div class="stat"><b id="sumClosed">–</b><span class="meta">questions settled (meeting + standards)</span></div>
+    <div class="stat"><b id="sumOpen">–</b><span class="meta">still to ask or confirm</span></div>
+    <div class="stat"><b id="sumHands">0</b><span class="meta">raised hands</span></div>
+    <div class="stat"><b id="sumDoc">–</b><span class="meta">architecture document</span></div>
+    <div class="hint">Agents only speak when pointed at:&nbsp;<code>Orion, go ahead</code>&nbsp;·&nbsp;<code>Nova, your turn</code>&nbsp;·&nbsp;<code>Atlas, finalize the architecture</code></div>
+  </div>
+
+  <main>
+    <section class="panel">
+      <h2>Agents &amp; questionnaires</h2>
+      <div class="legend"><span><i style="background:var(--answered)"></i>answered</span><span><i style="background:var(--standard)"></i>company standard</span><span><i style="background:var(--partial)"></i>partial</span><span><i style="background:var(--proposed)"></i>proposed</span><span><i style="background:var(--asked)"></i>asked</span><span><i style="background:var(--open)"></i>not discussed</span></div>
+      <div class="scroll" id="personas"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Live transcript &amp; chat <span class="meta" id="transcriptCount"></span></h2>
+      <div class="scroll" id="transcript"><div class="empty" id="emptyTranscript">Nothing heard yet. Join a meeting or use “Simulate”.</div></div>
+      <div id="partial"></div>
+    </section>
+
+    <section class="panel">
+      <div class="tabs" role="tablist">
+        <button class="tab on" data-tab="doc">Document</button>
+        <button class="tab" data-tab="company">Company</button>
+        <button class="tab" data-tab="simulate">Simulate</button>
+        <button class="tab" data-tab="noise">Noise filter</button>
+        <button class="tab" data-tab="log">Log</button>
+      </div>
+      <div class="scroll">
+        <div class="pane on" data-pane="doc">
+          <div style="display:flex; gap:8px"><button id="finalize">Finalize architecture</button><button class="ghost" id="interrupt">Stop speaking</button></div>
+          <ol class="steps" id="steps"></ol>
+          <div id="document"><p class="meta">No document yet. Say “Atlas, finalize the architecture” or click the button. The agents reconcile in chat, draft, cross-review and publish.</p></div>
+        </div>
+        <div class="pane" data-pane="company">
+          <div id="company"><p class="meta">No company artifacts loaded.</p></div>
+        </div>
+        <div class="pane" data-pane="simulate">
+          <p class="meta" style="margin-top:0">Send a line as if a participant said it in the call or wrote it in chat.</p>
+          <form class="ask" id="ask">
+            <select id="channel"><option value="voice">Say it in the call</option><option value="chat">Write it in chat</option></select>
+            <textarea id="text" rows="3" placeholder="e.g. Orion, go ahead."></textarea>
+            <button>Send as “Dashboard”</button>
+          </form>
+          <div class="chips" id="examples"></div>
+        </div>
+        <div class="pane" data-pane="noise">
+          <div id="noise"><p class="meta">No audio yet.</p></div>
+          <div id="noiseDropped"></div>
+        </div>
+        <div class="pane" data-pane="log"><div id="log"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="answerDialog">
+    <form method="dialog" id="answerForm">
+      <h3 id="dlgArea"></h3>
+      <div id="dlgQuestion"></div>
+      <div class="meta" id="dlgMeta"></div>
+      <textarea id="dlgAnswer" rows="4" placeholder="Record the answer given in the meeting"></textarea>
+      <div class="actions"><button type="button" class="ghost" id="dlgCancel">Cancel</button><button value="save">Save as answered</button></div>
+    </form>
+  </dialog>
+
+  <script>
+    const ws = new WebSocket(`ws://${location.host}/ws/dashboard`);
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const CLOSED = ['Answered', 'Company standard'];
+    const STEPS = [['capturing', 'Sync answers from the discussion'], ['reconciling', 'Reconcile questionnaires in chat'], ['drafting', 'Draft chapters'], ['reviewing', 'Cross-review until agreed'], ['diagram', 'Render diagrams'], ['publishing', 'Publish document']];
+    const EXAMPLES = ['Orion, go ahead.', 'Nova, your turn.', 'Atlas, any questions for us?', "Orion, what's still open on your side?", 'Atlas, please finalize the architecture document.'];
+    const state = { personas: [], questionnaires: {}, call: {}, activity: {}, hands: new Set(), session: { state: 'idle' }, filters: {}, open: new Set(), count: 0 };
+    const color = (id) => `var(--${id}, #475467)`;
+    const nameOf = (id) => state.personas.find((p) => p.id === id)?.name || id;
+    const stClass = (s) => String(s).split(' ')[0].toLowerCase();
+
+    // ---- agents ----------------------------------------------------------------
+    function renderPersonas() {
+      $('personas').innerHTML = state.personas.map((p) => `
+        <div class="agent" id="p-${p.id}" style="--c:${color(p.id)}">
+          <div class="head"><div class="avatar">${esc(p.name[0])}</div>
+            <div class="who"><b>${esc(p.name)}</b> <span class="meta">AI ${esc(p.role)}${p.listener ? ' · 🎧 listener' : ''}</span><div class="meta">${esc(p.bank)} · voice ${esc(p.voice)}</div></div>
+            <span class="pill" id="s-${p.id}">not in call</span></div>
+          <div class="bar"></div><div class="counts"></div>
+          <div class="hand" id="h-${p.id}"></div>
+          <div class="chips" id="c-${p.id}"></div>
+          <details class="questions" data-toggle="${p.id}" ${state.open.has(p.id) ? 'open' : ''}><summary>All 18 questions</summary>
+            <div class="qfilter"><button class="ghost" data-filter="open" data-persona="${p.id}">Open</button><button class="ghost" data-filter="all" data-persona="${p.id}">All</button></div>
+            <div class="qlist"></div></details>
+        </div>`).join('');
+      state.personas.forEach((p) => { renderPersona(p.id); setPill(p.id); });
+    }
+    function renderPersona(id) {
+      const q = state.questionnaires[id];
+      const el = $(`p-${id}`);
+      if (!q || !el) return;
+      const c = q.coverage;
+      const pct = (n) => `${((n || 0) / c.total) * 100}%`;
+      el.querySelector('.bar').innerHTML = [['answered', c.answered], ['standard', c.standard], ['partial', c.partial], ['proposed', c.proposed], ['asked', c.asked]]
+        .map(([k, n]) => `<span title="${k}: ${n || 0}" style="width:${pct(n)};background:var(--${k})"></span>`).join('');
+      const closed = c.answered + (c.standard || 0);
+      el.querySelector('.counts').innerHTML = `<span><b>${closed}/${c.total}</b> settled · ${c.answered} from the meeting · ${c.standard || 0} by standards</span><span>${c.total - closed} open</span>`;
+      const open = q.questions.filter((item) => !CLOSED.includes(item.status));
+      $(`c-${id}`).innerHTML = open.slice(0, 8).map((item) => `<span class="chip ${stClass(item.status)}" data-persona="${id}" data-id="${item.id}" title="${esc(item.status)}: ${esc(item.question)}">${esc(item.area)}</span>`).join('')
+        + (open.length > 8 ? `<span class="meta">+${open.length - 8} more</span>` : '')
+        + (open.length ? '' : '<span class="meta">✅ Every question is settled.</span>');
+      const filter = state.filters[id] || 'open';
+      el.querySelectorAll('.qfilter button').forEach((b) => b.classList.toggle('on', b.dataset.filter === filter));
+      const list = filter === 'open' ? open : q.questions;
+      el.querySelector('.qlist').innerHTML = list.map((item) => `<div class="q" data-persona="${id}" data-id="${item.id}" title="${esc(item.why)}&#10;Reference: ${esc(item.reference)}">
+          <span class="meta">${item.id}</span>
+          <div><div class="area">${esc(item.area)}${item.clarify ? ' ✋' : ''}</div><div class="ans">${esc(item.answer || item.question)}${item.standard ? ` <i>(${esc(item.standard.docId)}${item.standard.partial ? ', project part open' : ''})</i>` : ''}</div></div>
+          <span class="st ${stClass(item.status)}">${esc(item.status)}</span></div>`).join('') || '<p class="meta">Nothing open.</p>';
+      renderHand(id);
+      renderSummary();
+    }
+    function renderHand(id) {
+      const el = $(`h-${id}`);
+      const q = state.questionnaires[id];
+      if (!el || !q) return;
+      const up = state.hands.has(id);
+      const points = q.questions.filter((i) => i.clarify || (i.needsHuman && !CLOSED.includes(i.status)))
+        .map((i) => (i.clarify ? `<b>${esc(i.area)}:</b> ${esc(i.clarify.question)}` : `<b>Needs the room:</b> ${esc(i.area)}`));
+      el.className = `hand ${up ? 'up' : ''}`;
+      el.innerHTML = up ? `✋ <b>Hand raised</b><div>${points.join('<br>') || 'Has a point to raise.'}</div><div class="row"><span class="meta">Say “${esc(nameOf(id))}, go ahead” or</span><button data-allow="${esc(id)}">Allow to speak</button></div>` : '';
+    }
+    function setPill(id) {
+      const el = $(`s-${id}`);
+      if (!el) return;
+      const act = state.activity[id];
+      const label = act && act !== 'idle' ? act : (state.call[id] || (state.session.state === 'idle' ? 'not in call' : 'starting'));
+      el.textContent = label;
+      el.className = `pill ${label}`;
+      $(`p-${id}`)?.classList.toggle('speaking', act === 'speaking');
+    }
+
+    // ---- summary -----------------------------------------------------------------
+    function renderSummary() {
+      const all = Object.values(state.questionnaires);
+      if (!all.length) return;
+      const total = all.reduce((n, q) => n + q.coverage.total, 0);
+      const closed = all.reduce((n, q) => n + q.coverage.answered + (q.coverage.standard || 0), 0);
+      $('sumClosed').textContent = `${closed}/${total}`;
+      $('sumOpen').textContent = total - closed;
+      $('sumHands').textContent = state.hands.size;
+    }
+
+    // ---- session -------------------------------------------------------------------
+    const SESSION_TEXT = { idle: 'Not in a meeting', joining: 'Joining… admit agents from the lobby', joined: 'In the meeting · listening', leaving: 'Leaving…' };
+    function renderSession(error = '') {
+      const s = state.session;
+      const idle = s.state === 'idle';
+      $('join').disabled = !idle;
+      $('leave').disabled = !['joined', 'joining'].includes(s.state);
+      $('meetingLink').disabled = !idle;
+      $('meetingTitle').disabled = !idle;
+      if (!idle && s.link) $('meetingLink').value = s.link;
+      if (!idle && s.title) $('meetingTitle').value = s.title;
+      const message = error || (idle && s.error) || '';
+      $('sessionStatus').textContent = message || (idle ? SESSION_TEXT.idle : `${SESSION_TEXT[s.state] || s.state}${s.label ? ` · ${s.label}` : ''}`);
+      $('sessionStatus').className = `session ${message ? 'error' : s.state}`;
+      if (idle) Object.keys(state.call).forEach((id) => delete state.call[id]);
+      state.personas.forEach((p) => setPill(p.id));
+    }
+
+    // ---- transcript --------------------------------------------------------------
+    function addLine(t) {
+      $('emptyTranscript')?.remove();
+      const agent = Boolean(t.personaId);
+      const div = document.createElement('div');
+      div.className = `msg ${agent ? 'mine' : ''}`;
+      div.style.setProperty('--c', agent ? color(t.personaId) : '#98a2b3');
+      div.innerHTML = `<div class="mini">${esc(String(t.speaker || '?')[0])}</div><div class="bubble"><div class="top"><b>${esc(t.speaker)}</b> · ${t.kind === 'chat' ? '💬 chat' : '🎙️ spoken'} · ${new Date(t.at).toLocaleTimeString()}</div>${esc(t.text).replace(/\n/g, '<br>')}</div>`;
+      const box = $('transcript');
+      const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+      box.append(div);
+      if (atBottom) box.scrollTop = box.scrollHeight;
+      state.count += 1;
+      $('transcriptCount').textContent = `${state.count} message(s)`;
+    }
+
+    // ---- document / finalize -----------------------------------------------------
+    let phase = null;
+    function renderSteps(failed = false) {
+      const idx = STEPS.findIndex(([k]) => k === phase);
+      const done = phase === 'done';
+      $('steps').innerHTML = phase ? STEPS.map(([k, label], i) => {
+        const cls = done || i < idx ? 'done' : i === idx ? (failed ? 'failed' : 'active') : '';
+        return `<li class="${cls}"><i>${cls === 'done' ? '✓' : cls === 'failed' ? '!' : ''}</i>${label}</li>`;
+      }).join('') : '';
+    }
+    function renderDocument(d) {
+      if (!d) return;
+      const files = Object.entries(d.fileUrls || {}).filter(([n]) => n.startsWith('architecture'));
+      $('document').innerHTML = `<div class="doc"><b>Version ${d.version}</b> <span class="meta">· ${new Date(d.at).toLocaleTimeString()} · ${d.seconds}s</span>
+        <div class="meta" style="margin-top:4px">${d.openPoints} open point(s) · ${d.assumptions ?? 0} assumption(s) to confirm</div>
+        <div class="links"><a href="${esc(d.localUrl)}architecture.html" target="_blank" rel="noopener">Open document</a><a href="${esc(d.localUrl)}architecture.md" target="_blank" rel="noopener">Markdown</a>
+        ${files.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">SharePoint: ${esc(n)}</a>`).join('')}</div>
+        <div class="meta" style="margin-top:6px">${esc(d.location)}</div></div>`;
+      $('sumDoc').textContent = `v${d.version}`;
+    }
+
+    // ---- company / noise ---------------------------------------------------------
+    function renderCompany(c) {
+      if (!c?.artifacts?.length) { $('companyName').textContent = 'No company artifacts loaded'; return; }
+      const answers = c.artifacts.reduce((n, a) => n + a.answers, 0);
+      $('companyName').textContent = `${c.name} · ${c.artifacts.length} standards known to the agents`;
+      $('company').innerHTML = `<p style="margin-top:0"><b>${esc(c.name)}</b> · ${c.artifacts.length} artifacts pre-answer <b>${answers}</b> questions, so the agents don't ask them in the meeting. <a href="/company" target="_blank" rel="noopener">Open artifact browser ↗</a></p>`
+        + c.artifacts.map((a) => `<a class="artifact" href="/company#${encodeURIComponent(a.id)}" target="_blank" rel="noopener"><b>${esc(a.id)}</b>${esc(a.title)}<div class="meta">v${esc(a.version)} · ${esc(a.owner)} · answers ${a.answers} question(s)</div></a>`).join('');
+    }
+    function renderNoise(n) {
+      if (!n) return;
+      const reasons = Object.entries(n.reasons || {}).map(([k, v]) => `${esc(k)} ${v}`).join(', ');
+      $('noise').innerHTML = `<p style="margin-top:0">Gate mode <b>${esc(n.gate.mode)}</b>: room audio is only sent to speech recognition while a human participant is speaking.</p>
+        <div class="noisebar"><span style="width:${n.gate.silencedPct}%"></span></div>
+        <div class="meta">${n.gate.silencedPct}% silenced (${n.gate.silencedSeconds}s) · ${n.gate.passedSeconds}s of speech passed</div>
+        <p>Recognized phrases kept <b>${n.kept}</b>, dropped <b>${n.dropped}</b>${reasons ? ` (${reasons})` : ''}.</p>`;
+    }
+
+    function log(text) { $('log').textContent = `${new Date().toLocaleTimeString()} ${text}\n${$('log').textContent}`.slice(0, 12000); }
+
+    // ---- socket --------------------------------------------------------------------
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      switch (m.type) {
+        case 'hello':
+          Object.assign(state, { personas: m.personas, questionnaires: m.questionnaires, session: m.session });
+          Object.assign(state.call, m.call);
+          (m.hands || []).forEach((id) => state.hands.add(id));
+          renderPersonas(); renderSession(); m.transcript.forEach(addLine); renderNoise(m.noise); renderDocument(m.document); renderCompany(m.company);
+          $('finalize').disabled = m.finalizing;
+          break;
+        case 'session': if (m.state === 'joining') { $('transcript').innerHTML = ''; state.count = 0; } state.session = m; renderSession(); break;
+        case 'join-error': renderSession(m.error); break;
+        case 'questionnaire': state.questionnaires[m.personaId] = m.state; renderPersona(m.personaId); break;
+        case 'hand': m.raised ? state.hands.add(m.personaId) : state.hands.delete(m.personaId); renderHand(m.personaId); renderSummary(); log(`✋ ${nameOf(m.personaId)} ${m.raised ? 'raised' : 'lowered'} the hand${m.points?.length ? `: ${m.points.join('; ')}` : ''}`); break;
+        case 'transcript': addLine(m.item); break;
+        case 'partial': $('partial').textContent = m.text ? `… ${m.text}` : ''; break;
+        case 'status': state.activity[m.personaId] = m.state; setPill(m.personaId); break;
+        case 'call': state.call[m.personaId] = m.state; setPill(m.personaId); log(`${nameOf(m.personaId)}: ${m.state}${m.reason ? ` (${m.reason})` : ''}`); break;
+        case 'pointed': log(`👉 ${m.from} → ${m.everyone ? 'all agents' : m.personaIds.map(nameOf).join(', ')} (${m.intent}, ${m.channel})`); break;
+        case 'noise': {
+          renderNoise(m.stats);
+          const div = document.createElement('div');
+          div.className = 'dropped';
+          div.textContent = `🔇 ${new Date(m.dropped.at).toLocaleTimeString()} · ${m.dropped.reason}: “${m.dropped.text}”`;
+          $('noiseDropped').prepend(div);
+          while ($('noiseDropped').children.length > 12) $('noiseDropped').lastChild.remove();
+          break;
+        }
+        case 'finalize':
+          phase = m.name === 'failed' ? phase : m.name;
+          renderSteps(m.name === 'failed');
+          $('finalize').disabled = !['done', 'failed'].includes(m.name);
+          $('sumDoc').textContent = m.name === 'done' ? $('sumDoc').textContent : m.name === 'failed' ? 'failed' : `${m.name}…`;
+          log(`🧭 finalize: ${m.name}${m.detail ? ` — ${m.detail}` : ''}`);
+          break;
+        case 'document': renderDocument(m); $('finalize').disabled = false; break;
+        case 'interrupted': log(`✋ ${m.by} interrupted the agents`); break;
+        case 'log': log(m.text); break;
+        default: break;
+      }
+    };
+    ws.onclose = () => { $('sessionStatus').textContent = 'Dashboard disconnected — is npm start still running?'; $('sessionStatus').className = 'session error'; };
+
+    // ---- actions -------------------------------------------------------------------
+    const send = (msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
+    $('meetingbar').onsubmit = (e) => { e.preventDefault(); $('sessionStatus').textContent = 'Starting…'; send({ type: 'join', link: $('meetingLink').value.trim(), title: $('meetingTitle').value.trim() }); };
+    $('leave').onclick = () => confirm('Remove the agents from the meeting? Captured answers are kept.') && send({ type: 'leave' });
+    $('finalize').onclick = () => { $('finalize').disabled = true; phase = 'capturing'; renderSteps(); send({ type: 'finalize' }); };
+    $('interrupt').onclick = () => send({ type: 'interrupt' });
+    $('ask').onsubmit = (e) => { e.preventDefault(); if (!$('text').value.trim()) return; send({ type: 'ask', channel: $('channel').value, text: $('text').value }); $('text').value = ''; };
+    $('examples').innerHTML = EXAMPLES.map((x) => `<span class="chip" data-example="${esc(x)}">${esc(x)}</span>`).join('');
+    $('examples').onclick = (e) => { if (e.target.dataset.example) { $('text').value = e.target.dataset.example; $('text').focus(); } };
+    document.querySelectorAll('.tab').forEach((tab) => tab.onclick = () => {
+      document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t === tab));
+      document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('on', p.dataset.pane === tab.dataset.tab));
+    });
+
+    let editing = null;
+    function openAnswer(personaId, id) {
+      const item = state.questionnaires[personaId]?.questions.find((q) => String(q.id) === String(id));
+      if (!item) return;
+      editing = { personaId, id: item.id };
+      $('dlgArea').textContent = `${nameOf(personaId)} · #${item.id} ${item.area}`;
+      $('dlgQuestion').textContent = item.question;
+      $('dlgMeta').textContent = `${item.status}${item.standard ? ` · company standard ${item.standard.docId}` : ''} · ${item.reference}`;
+      $('dlgAnswer').value = item.answer || '';
+      $('answerDialog').showModal();
+      $('dlgAnswer').focus();
+    }
+    $('dlgCancel').onclick = () => $('answerDialog').close();
+    $('answerForm').onsubmit = () => {
+      const answer = $('dlgAnswer').value.trim();
+      if (editing && answer) send({ type: 'set-answer', personaId: editing.personaId, id: editing.id, answer, status: 'Answered' });
+    };
+    $('personas').addEventListener('toggle', (e) => { const id = e.target.dataset?.toggle; if (id) (e.target.open ? state.open.add(id) : state.open.delete(id)); }, true);
+    $('personas').onclick = (e) => {
+      const t = e.target.closest('[data-allow],[data-filter],[data-id]');
+      if (!t) return;
+      if (t.dataset.allow) send({ type: 'allow-hand', personaId: t.dataset.allow });
+      else if (t.dataset.filter) { state.filters[t.dataset.persona] = t.dataset.filter; renderPersona(t.dataset.persona); }
+      else openAnswer(t.dataset.persona, t.dataset.id);
+    };
+  </script>
+</body>
+</html>
